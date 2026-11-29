@@ -480,7 +480,7 @@ export class RecordingSettingsPanel {
         field("Szerokość kolumny przy nagrywaniu", range(s.recColumnCh, 12, 60, (v) => (s.recColumnCh = v), " zn."), "Węższa = mniejszy ruch oczu na boki"),
         field("Jakość", quality, "Przeglądarka może dać niższą, jeśli kamera nie obsługuje"),
         field("Kamera", this.camSelect),
-        field("Mikrofon", this.micSelect),
+        field("Mikrofon", this.micSelect, "Do nagrania. Lista odświeża się po podłączeniu urządzenia; rozpoznawanie mowy używa mikrofonu systemowego"),
         field("Start nagrywania z odliczaniem", check(s.recAutoStart, (v) => (s.recAutoStart = v)), "Koniec 2 s po ostatnim słowie; R włącza i wyłącza ręcznie"),
         field("Podgląd kamery w trakcie czytania", check(s.recPreviewWhilePlaying, (v) => (s.recPreviewWhilePlaying = v)), "Domyślnie tylko w pauzie, żeby nie odciągał wzroku"),
         field("Podgląd jak w lustrze", mirror, "Dotyczy tylko podglądu; nagranie nie jest odbijane"),
@@ -494,6 +494,8 @@ export class RecordingSettingsPanel {
     });
     this.updateInfo();
     void this.listDevices();
+    // Mikrofon USB lub Bluetooth podłączony po otwarciu strony: bez tego lista pokazuje stan z chwili startu.
+    navigator.mediaDevices?.addEventListener?.("devicechange", () => void this.listDevices());
   }
 
   private updateInfo(extra = ""): void {
