@@ -406,6 +406,11 @@ export class RecordingSettingsPanel {
   private micSelect: HTMLSelectElement;
   private info: HTMLParagraphElement;
   private testBtn: HTMLButtonElement;
+  /** Poziom dźwięku w podglądzie: pozwala sprawdzić, który mikrofon naprawdę nagrywa. */
+  private micLevel: HTMLMeterElement;
+  private micInfo: HTMLParagraphElement;
+  private audioCtx: AudioContext | null = null;
+  private levelRaf = 0;
 
   constructor(private settings: Settings) {
     const s = settings;
@@ -477,9 +482,11 @@ export class RecordingSettingsPanel {
 
     this.video = make("video", { className: "cam-test", muted: true, playsInline: true, autoplay: true, hidden: true });
     this.video.classList.toggle("mirrored", s.mirrorPreview);
-    this.testBtn = make("button", { type: "button", textContent: "Sprawdź kamerę" });
+    this.testBtn = make("button", { type: "button", textContent: "Sprawdź kamerę i mikrofon" });
     this.testBtn.addEventListener("click", () => (this.stream ? this.stopPreview() : void this.startTest()));
     this.info = make("p", { className: "field-hint" });
+    this.micLevel = make("meter", { className: "mic-level", min: 0, max: 1, low: 0.15, high: 0.7, optimum: 0.4, value: 0, hidden: true });
+    this.micInfo = make("p", { className: "field-hint", hidden: true });
 
     const mirror = check(s.mirrorPreview, (v) => {
       s.mirrorPreview = v;
@@ -507,6 +514,8 @@ export class RecordingSettingsPanel {
       ),
       make("div", { className: "actions" }, this.testBtn),
       this.video,
+      this.micLevel,
+      this.micInfo,
       this.info,
     );
     this.el.addEventListener("toggle", () => {
@@ -561,6 +570,7 @@ export class RecordingSettingsPanel {
       this.testBtn.textContent = "Wyłącz podgląd";
       const v = this.stream.getVideoTracks()[0]?.getSettings();
       this.updateInfo(v?.width && v.height ? ` Kamera daje ${v.width}×${v.height}${v.frameRate ? ` przy ${Math.round(v.frameRate)} kl./s` : ""}.` : "");
+      this.startLevel(this.stream);
       await this.listDevices();
     } catch (e) {
       this.stopPreview();
@@ -574,6 +584,50 @@ export class RecordingSettingsPanel {
     this.stream = null;
     this.video.srcObject = null;
     this.video.hidden = true;
-    this.testBtn.textContent = "Sprawdź kamerę";
+    this.testBtn.textContent = "Sprawdź kamerę i mikrofon";
+    this.stopLevel();
+  }
+
+  private startLevel(stream: MediaStream): void {
+    this.stopLevel();
+    const track = stream.getAudioTracks()[0];
+    if (!track) return;
+    const st = track.getSettings();
+    const onOff = (v: unknown) => (v === undefined ? "?" : v ? "tak" : "nie");
+    this.micInfo.textContent =
+      `Mikrofon wg przeglądarki: „${track.label || "bez nazwy"}”, redukcja echa: ${onOff(st.echoCancellation)}, ` +
+      `tłumienie szumu: ${onOff(st.noiseSuppression)}\n` + `Pasek pokazuje poziom: dotknij lub potrzyj nadajnik i sprawdź, czy reaguje.`;
+    this.micInfo.hidden = false;
+    this.micLevel.hidden = false;
+    try {
+      const ctx = new AudioContext();
+      this.audioCtx = ctx;
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const buf = new Float32Array(analyser.fftSize);
+      const tick = () => {
+        analyser.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (const x of buf) sum += x * x;
+        // RMS w skali logarytmicznej: −60 dB → 0, 0 dB → 1.
+        const db = 10 * Math.log10(sum / buf.length + 1e-12);
+        this.micLevel.value = Math.max(0, Math.min(1, (db + 60) / 60));
+        this.levelRaf = requestAnimationFrame(tick);
+      };
+      void ctx.resume();
+      tick();
+    } catch {
+      this.micLevel.hidden = true;
+    }
+  }
+
+  private stopLevel(): void {
+    cancelAnimationFrame(this.levelRaf);
+    this.levelRaf = 0;
+    void this.audioCtx?.close().catch(() => undefined);
+    this.audioCtx = null;
+    this.micLevel.hidden = true;
+    this.micInfo.hidden = true;
   }
 }

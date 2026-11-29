@@ -969,6 +969,16 @@ button.key-chip.custom {
   margin-top: 8px;
 }
 
+.mic-level + .field-hint { white-space: pre-line; }
+
+.mic-level {
+  display: block;
+  width: min(100%, 480px);
+  height: 14px;
+  margin-top: 8px;
+}
+
+.mic-level[hidden],
 .cam-test[hidden],
 .cam-preview[hidden],
 .rec-toast[hidden] {
