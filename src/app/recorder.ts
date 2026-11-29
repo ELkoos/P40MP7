@@ -44,7 +44,7 @@ export const EXTERNAL_MIC = "external";
 
 /** Ograniczenia ścieżki dźwięku dla nagrania wg ustawienia micId. */
 export function audioConstraints(micId: string): MediaTrackConstraints | boolean {
-  if (micId === EXTERNAL_MIC) return { echoCancellation: false, noiseSuppression: false };
+  if (micId === EXTERNAL_MIC) return { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
   return micId ? { deviceId: { exact: micId } } : true;
 }
 
@@ -596,7 +596,7 @@ export class RecordingSettingsPanel {
     const onOff = (v: unknown) => (v === undefined ? "?" : v ? "tak" : "nie");
     this.micInfo.textContent =
       `Mikrofon wg przeglądarki: „${track.label || "bez nazwy"}”, redukcja echa: ${onOff(st.echoCancellation)}, ` +
-      `tłumienie szumu: ${onOff(st.noiseSuppression)}\n` + `Pasek pokazuje poziom: dotknij lub potrzyj nadajnik i sprawdź, czy reaguje.`;
+      `tłumienie szumu: ${onOff(st.noiseSuppression)}, wzmocnienie automatyczne: ${onOff(st.autoGainControl)}\n` + `Pasek pokazuje poziom: dotknij lub potrzyj nadajnik i sprawdź, czy reaguje.`;
     this.micInfo.hidden = false;
     this.micLevel.hidden = false;
     try {
