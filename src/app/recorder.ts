@@ -33,6 +33,26 @@ export function chosenMimeType(): string {
   return typeof MediaRecorder === "undefined" ? "" : pickMimeType((m) => MediaRecorder.isTypeSupported(m));
 }
 
+/**
+ * Specjalna wartość micId: mikrofon wybiera system (Android), bez redukcji echa.
+ * Chrome Android pokazuje stronie tylko „urządzenia komunikacyjne” (wyjścia), więc odbiornik USB
+ * działający tylko jako wejście (np. DJI Mic) nie ma pozycji na liście. Bez echoCancellation Chrome
+ * otwiera wejście z presetem GENERIC zamiast VOICE_COMMUNICATION, a wtedy Android kieruje nagrywanie
+ * na urządzenie USB lub przewodowe przed wbudowanym mikrofonem (media/audio/android/aaudio_stream_wrapper.cc).
+ */
+export const EXTERNAL_MIC = "external";
+
+/** Ograniczenia ścieżki dźwięku dla nagrania wg ustawienia micId. */
+export function audioConstraints(micId: string): MediaTrackConstraints | boolean {
+  if (micId === EXTERNAL_MIC) return { echoCancellation: false, noiseSuppression: false };
+  return micId ? { deviceId: { exact: micId } } : true;
+}
+
+/** deviceId do użycia poza nagraniem (np. VAD): wartość specjalna oznacza mikrofon domyślny. */
+export function realMicId(micId: string): string {
+  return micId === EXTERNAL_MIC ? "" : micId;
+}
+
 export function openCamera(s: Settings): Promise<MediaStream> {
   const width = s.recHeight === 1080 ? 1920 : 1280;
   return navigator.mediaDevices.getUserMedia({
@@ -42,7 +62,7 @@ export function openCamera(s: Settings): Promise<MediaStream> {
       height: { ideal: s.recHeight },
       frameRate: { ideal: 30 },
     },
-    audio: s.micId ? { deviceId: { exact: s.micId } } : true,
+    audio: audioConstraints(s.micId),
   });
 }
 
@@ -480,7 +500,7 @@ export class RecordingSettingsPanel {
         field("Szerokość kolumny przy nagrywaniu", range(s.recColumnCh, 12, 60, (v) => (s.recColumnCh = v), " zn."), "Węższa = mniejszy ruch oczu na boki"),
         field("Jakość", quality, "Przeglądarka może dać niższą, jeśli kamera nie obsługuje"),
         field("Kamera", this.camSelect),
-        field("Mikrofon", this.micSelect, "Do nagrania. Lista odświeża się po podłączeniu urządzenia; rozpoznawanie mowy używa mikrofonu systemowego"),
+        field("Mikrofon", this.micSelect, "Do nagrania. Mikrofon USB (np. DJI) na Androidzie: wybierz „Zewnętrzny”. Rozpoznawanie mowy zawsze używa mikrofonu systemowego"),
         field("Start nagrywania z odliczaniem", check(s.recAutoStart, (v) => (s.recAutoStart = v)), "Koniec 2 s po ostatnim słowie; R włącza i wyłącza ręcznie"),
         field("Podgląd kamery w trakcie czytania", check(s.recPreviewWhilePlaying, (v) => (s.recPreviewWhilePlaying = v)), "Domyślnie tylko w pauzie, żeby nie odciągał wzroku"),
         field("Podgląd jak w lustrze", mirror, "Dotyczy tylko podglądu; nagranie nie jest odbijane"),
@@ -521,8 +541,9 @@ export class RecordingSettingsPanel {
     const fill = (select: HTMLSelectElement, kind: MediaDeviceKind, current: string, noun: string) => {
       const list = devices.filter((d) => d.kind === kind && d.deviceId);
       const opts = [new Option(`Domyślna (${noun})`, "")];
+      if (kind === "audioinput") opts.push(new Option("Zewnętrzny USB / przewodowy (wybiera system)", EXTERNAL_MIC));
       list.forEach((d, i) => opts.push(new Option(d.label || `${noun} ${i + 1}`, d.deviceId)));
-      if (current && !list.some((d) => d.deviceId === current)) opts.push(new Option(`Zapamiętane urządzenie`, current));
+      if (current && current !== EXTERNAL_MIC && !list.some((d) => d.deviceId === current)) opts.push(new Option(`Zapamiętane urządzenie`, current));
       select.replaceChildren(...opts);
       select.value = current;
     };

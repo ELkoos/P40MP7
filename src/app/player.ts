@@ -13,7 +13,7 @@ import {
   VoiceMatcher,
   type Token,
 } from "../core";
-import { RecordingController } from "./recorder";
+import { RecordingController, realMicId } from "./recorder";
 import { RsvpRenderer, ScrollRenderer, type Renderer } from "./renderers";
 import { keyId, resolveCommand, type Command } from "./keys";
 import { effectiveFontSize, saveSettings, wpmFor, type Settings } from "./settings";
@@ -441,7 +441,7 @@ export class Player {
       return;
     }
     this.vadStarting = true;
-    void VoiceActivityDetector.start(this.settings.micId).then((vad) => {
+    void VoiceActivityDetector.start(realMicId(this.settings.micId)).then((vad) => {
       this.vadStarting = false;
       if (!vad) return;
       // Odtwarzacz mógł zostać zamknięty albo zatrzymany w międzyczasie.
